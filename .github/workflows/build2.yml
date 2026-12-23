@@ -1,21 +1,25 @@
 name: Build iOS 15 ipa
 
+
 on:
   push:
     branches: [main]
     paths: ['source-url.txt']
   workflow_dispatch:
 
+
 permissions:
   contents: read
+
 
 jobs:
   ipa:
     name: Unsigned ipa
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+
 
       - name: Pick newest Xcode
         run: |
@@ -25,6 +29,7 @@ jobs:
           xcodebuild -version
           swift --version
 
+
       - name: Fetch sources
         run: |
           url=$(cat source-url.txt)
@@ -32,15 +37,6 @@ jobs:
           unzip -q /tmp/src.zip -d /tmp/src
           ls /tmp/src
 
+
       - name: Build unsigned ipa
         run: |
-          cd /tmp/src/MiniWatts-src
-          chmod +x scripts/*.sh
-          ./scripts/build-ipa.sh
-
-      - name: Upload ipa
-        uses: actions/upload-artifact@v4
-        with:
-          name: MiniWatts-ios15-ipa
-          path: /tmp/src/MiniWatts-src/build/export/*.ipa
-          if-no-files-found: error
