@@ -1,0 +1,71 @@
+name: Build ipa ios15 v4
+
+on:
+  push:
+    branches: [main]
+    paths: ['source-url.txt']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  ipa:
+    name: Unsigned ipa
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pick newest Xcode
+        run: |
+          ls -d /Applications/Xcode*.app || true
+          newest=$(ls -d /Applications/Xcode*.app | sort | tail -1)
+          sudo xcode-select -s "$newest"
+          xcodebuild -version
+          swift --version | head -2
+          df -h / ; sysctl -n hw.memsize
+
+      - name: Fetch sources
+        run: |
+          url=$(cat source-url.txt)
+          curl -fsSL --retry 3 -o /tmp/src.zip "$url"
+          unzip -q /tmp/src.zip -d /tmp/src
+          ls /tmp/src
+
+      - name: Build unsigned ipa
+        run: |
+          set -o pipefail
+          cd /tmp/src/MiniWatts-src
+          chmod +x scripts/*.sh
+          sed -i '' 's/xcodebuild build /xcodebuild build ONLY_ACTIVE_ARCH=YES SWIFT_COMPILATION_MODE=singlefile -jobs 2 /' scripts/build-ipa.sh
+          grep -n 'xcodebuild build' scripts/build-ipa.sh || true
+          ./scripts/build-ipa.sh 2>&1 | tee /tmp/build.log
+
+      - name: Save log
+        if: always()
+        run: |
+          mkdir -p logs
+          tail -c 400000 /tmp/build.log > logs/build-last.log || true
+          git config user.name ci
+          git config user.email ci@example.com
+          git add -A logs
+          git commit -m "build log" || true
+          git push || true
+
+      - name: Record errors
+        if: failure()
+        run: |
+          {
+            echo "### Build errors"
+            echo '~~~'
+            grep -E "error:" /tmp/build.log | sort -u | head -60
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: MiniWatts-ios15-ipa
+          path: /tmp/src/MiniWatts-src/build/export/*.ipa
+          if-no-files-found: error
