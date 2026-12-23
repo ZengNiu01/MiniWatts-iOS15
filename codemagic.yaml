@@ -5,12 +5,12 @@ workflows:
     max_build_duration: 90
     environment:
       xcode: latest
-      vars:
-        SOURCE_ZIP: https://litter.catbox.moe/nx73oh.zip
     scripts:
       - name: Fetch sources
         script: |
-          curl -fsSL --retry 3 -o "$CM_BUILD_DIR/src.zip" "$SOURCE_ZIP"
+          url=$(cat "$CM_BUILD_DIR/source-url.txt")
+          echo "source: $url"
+          curl -fsSL --retry 3 -o "$CM_BUILD_DIR/src.zip" "$url"
           unzip -q "$CM_BUILD_DIR/src.zip" -d "$CM_BUILD_DIR"
           ls "$CM_BUILD_DIR"
       - name: Build unsigned ipa
