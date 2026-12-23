@@ -1,16 +1,13 @@
 name: Build iOS 15 ipa
 
-
 on:
   push:
     branches: [main]
     paths: ['source-url.txt']
   workflow_dispatch:
 
-
 permissions:
   contents: read
-
 
 jobs:
   ipa:
@@ -20,7 +17,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-
       - name: Pick newest Xcode
         run: |
           ls -d /Applications/Xcode*.app || true
@@ -29,7 +25,6 @@ jobs:
           xcodebuild -version
           swift --version
 
-
       - name: Fetch sources
         run: |
           url=$(cat source-url.txt)
@@ -37,6 +32,34 @@ jobs:
           unzip -q /tmp/src.zip -d /tmp/src
           ls /tmp/src
 
-
       - name: Build unsigned ipa
         run: |
+          set -o pipefail
+          cd /tmp/src/MiniWatts-src
+          chmod +x scripts/*.sh
+          ./scripts/build-ipa.sh 2>&1 | tee /tmp/build.log
+
+      - name: Record errors
+        if: failure()
+        run: |
+          {
+            echo "### Build errors"
+            echo '~~~'
+            grep -E "error:" /tmp/build.log | sort -u | head -80
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: /tmp/build.log
+          if-no-files-found: ignore
+
+      - name: Upload ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: MiniWatts-ios15-ipa
+          path: /tmp/src/MiniWatts-src/build/export/*.ipa
+          if-no-files-found: error
