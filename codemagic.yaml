@@ -1,0 +1,24 @@
+workflows:
+  ios15:
+    name: MiniWatts iOS 15
+    instance_type: mac_mini_m2
+    max_build_duration: 90
+    environment:
+      xcode: latest
+      vars:
+        SOURCE_ZIP: https://litter.catbox.moe/nx73oh.zip
+    scripts:
+      - name: Fetch sources
+        script: |
+          curl -fsSL --retry 3 -o "$CM_BUILD_DIR/src.zip" "$SOURCE_ZIP"
+          unzip -q "$CM_BUILD_DIR/src.zip" -d "$CM_BUILD_DIR"
+          ls "$CM_BUILD_DIR"
+      - name: Build unsigned ipa
+        script: |
+          cd "$CM_BUILD_DIR/MiniWatts-src"
+          chmod +x scripts/*.sh
+          xcodebuild -version
+          swift --version
+          ./scripts/build-ipa.sh
+    artifacts:
+      - MiniWatts-src/build/export/*.ipa
