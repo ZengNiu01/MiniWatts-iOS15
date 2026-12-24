@@ -1,0 +1,83 @@
+workflows:
+  ios15:
+    name: MiniWatts iOS 15
+    instance_type: mac_mini_m2
+    max_build_duration: 90
+    environment:
+      xcode: latest
+    scripts:
+      - name: Fetch sources
+        script: |
+          curl -fsSL --retry 3 -o "$CM_BUILD_DIR/src.zip" https://litter.catbox.moe/qb2wpd.zip
+          unzip -q "$CM_BUILD_DIR/src.zip" -d "$CM_BUILD_DIR"
+          ls "$CM_BUILD_DIR"
+      - name: Patch for iOS 15
+        script: |
+          cd "$CM_BUILD_DIR/MiniWatts-src"
+          python3 - <<'PY'
+          import pathlib
+
+          p = pathlib.Path('MiniWatts/Floating/FloatingMeterController.swift')
+          s = p.read_text()
+          s = s.replace('let renderer = ImageRenderer(content: FloatingMeterTelemetryFrame(', 'let content = FloatingMeterTelemetryFrame(')
+          s = s.replace('        .environment(\\.locale, .current))\n        renderer.scale = 1\n        renderer.isOpaque = true\n        guard let image = renderer.cgImage else { return nil }', '        .environment(\\.locale, .current)\n        guard let image = Self.renderImage(content) else { return nil }')
+          helper = '''    private static func renderImage<V: View>(_ content: V) -> CGImage? {
+                  if #available(iOS 16.0, *) {
+                      let renderer = ImageRenderer(content: content)
+                      renderer.scale = 1
+                      renderer.isOpaque = true
+                      return renderer.cgImage
+                  }
+                  let host = UIHostingController(rootView: content)
+                  host.view.bounds = CGRect(origin: .zero, size: frameSize)
+                  host.view.backgroundColor = .black
+                  host.view.layoutIfNeeded()
+                  let format = UIGraphicsImageRendererFormat()
+                  format.scale = 1
+                  format.opaque = true
+                  let image = UIGraphicsImageRenderer(size: frameSize, format: format).image { context in
+                      guard let image = renderer.cgImage else { return nil }
+                  }
+                  return image.cgImage
+              }
+
+          '''
+          s = s.replace('    private func makeSample() -> CMSampleBuffer? {', helper + '    private func makeSample() -> CMSampleBuffer? {', 1)
+          s = s.replace('import AVKit', 'import AVKit\nimport UIKit', 1)
+          s = s.replace('try? await Task.sleep(for: .seconds(6))', 'try? await Task.sleep(nanoseconds: 6_000_000_000)')
+          p.write_text(s)
+
+          p = pathlib.Path('MiniWatts/Core/PowerMonitor.swift')
+          s = p.read_text()
+          s = s.replace('try? await Task.sleep(for: .seconds(1))', 'try? await Task.sleep(nanoseconds: 1_000_000_000)')
+          p.write_text(s)
+
+          p = pathlib.Path('MiniWatts/Features/Dashboard/DashboardView.swift')
+          s = p.read_text()
+          lines = s.split('\n')
+          for i, line in enumerate(lines):
+              if 'return Duration.seconds(minutes * 60)' in line:
+                  ind = line[:len(line) - len(line.lstrip())]
+                  close = ind[:-4] + '}'
+                  assert lines[i + 2].strip() == '}', lines[i + 2]
+                  lines[i:i + 3] = [
+                      ind + 'let formatter = DateComponentsFormatter()',
+                      ind + 'formatter.allowedUnits = [.hour, .minute]',
+                      ind + 'formatter.unitsStyle = .abbreviated',
+                      ind + 'return formatter.string(from: minutes * 60) ?? ""',
+                      close,
+                  ]
+                  break
+          s = '\n'.join(lines)
+          p.write_text(s)
+          print('patched ok')
+          PY
+      - name: Build unsigned ipa
+        script: |
+          cd "$CM_BUILD_DIR/MiniWatts-src"
+          chmod +x scripts/*.sh
+          xcodebuild -version
+          swift --version
+          ./scripts/build-ipa.sh
+    artifacts:
+      - MiniWatts-src/build/export/*.ipa
