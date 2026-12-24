@@ -1,0 +1,27 @@
+workflows:
+  ios15:
+    name: MiniWatts iOS 15
+    instance_type: mac_mini_m2
+    max_build_duration: 90
+    environment:
+      xcode: latest
+    scripts:
+      - name: Fetch sources
+        script: |
+          curl -fsSL --retry 3 -o "$CM_BUILD_DIR/src.zip" https://litter.catbox.moe/qb2wpd.zip
+          unzip -q "$CM_BUILD_DIR/src.zip" -d "$CM_BUILD_DIR"
+          ls "$CM_BUILD_DIR"
+      - name: Patch for iOS 15
+        script: |
+          cd "$CM_BUILD_DIR/MiniWatts-src"
+          echo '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' | base64 -d | gunzip > "$CM_BUILD_DIR/patch.py"
+          python3 "$CM_BUILD_DIR/patch.py"
+      - name: Build unsigned ipa
+        script: |
+          cd "$CM_BUILD_DIR/MiniWatts-src"
+          chmod +x scripts/*.sh
+          xcodebuild -version
+          swift --version
+          ./scripts/build-ipa.sh
+    artifacts:
+      - MiniWatts-src/build/export/*.ipa
